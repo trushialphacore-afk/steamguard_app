@@ -120,7 +120,7 @@
     "detect_minutes": 15
   },
   "Amneal_Rajoda": {
-    "customer_id": "",
+    "customer_id": "ed1309f0-a756-11f1-956d-95128823b24b",
     "traps_monitored": 30,
     "investment": 741000.0,
     "pressure_bar": 8.0,
