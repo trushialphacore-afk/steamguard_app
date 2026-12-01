@@ -29,10 +29,10 @@
   "HIKAL": {
     "customer_id": "fae71a20-2845-11f1-bdf6-73915c8eb520",
     "traps_monitored": 5,
-    "investment": 145500,
-    "pressure_bar": 10,
-    "orifice_mm": 3,
-    "cost_per_ton": 2200,
+    "investment": 145500.0,
+    "pressure_bar": 10.0,
+    "orifice_mm": 3.0,
+    "cost_per_ton": 2200.0,
     "detect_minutes": 15
   },
   "Rallis": {
