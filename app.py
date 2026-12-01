@@ -104,7 +104,7 @@ FALLBACK_CLIENTS = [
     "SRF", "Marico_Jalgaon", "Apollo", "Alkem", "ipca", "Amneal_Matoda",
     "Amneal_Palli", "CEAT_Bhandup", "Sudarshan", "Amneal_Rajoda", "USV_Daman", "CEAT_Ambernath",
 ]
-MONTHS = [datetime.date(2026, m, 1).strftime("%B %Y") for m in range(1, 13)]
+MONTHS = [datetime.date(y, m, 1).strftime("%B %Y") for y in (2026, 2027) for m in range(1, 13)]
 
 DEFAULTS = {
     "pressure_bar": 14.0,
@@ -211,7 +211,11 @@ with step1:
         client_choice = st.selectbox("Client", CLIENTS + ["Other (type below)"])
         client_name = st.text_input("Client name (if 'Other')", "") if client_choice.startswith("Other") else client_choice
     with col2:
-        month_label = st.selectbox("Report month", MONTHS, index=6)  # default July
+        _today = datetime.date.today()
+        _prev = (_today.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
+        _default_label = _prev.strftime("%B %Y")
+        _default_idx = MONTHS.index(_default_label) if _default_label in MONTHS else 0
+        month_label = st.selectbox("Report month", MONTHS, index=_default_idx)
 
     target_year_month = datetime.datetime.strptime(month_label, "%B %Y")
     filter_year_month = (target_year_month.year, target_year_month.month)
