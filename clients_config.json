@@ -92,10 +92,10 @@
   "Amneal_Matoda": {
     "customer_id": "17bf2510-0588-11f1-a045-799393f7b056",
     "traps_monitored": 30,
-    "investment": 602000,
-    "pressure_bar": 8,
-    "orifice_mm": 3,
-    "cost_per_ton": 3450,
+    "investment": 602000.0,
+    "pressure_bar": 8.0,
+    "orifice_mm": 3.0,
+    "cost_per_ton": 3450.0,
     "detect_minutes": 15
   },
   "Amneal_Palli": {
