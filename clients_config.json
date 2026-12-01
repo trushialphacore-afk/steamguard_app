@@ -129,7 +129,7 @@
     "detect_minutes": 15
   },
   "USV_Daman": {
-    "customer_id": "",
+    "customer_id": "65a44360-2e63-11f1-bdf6-73915c8eb520",
     "traps_monitored": 5,
     "investment": 126500.0,
     "pressure_bar": 4.0,
