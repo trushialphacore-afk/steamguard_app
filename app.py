@@ -101,7 +101,7 @@ FALLBACK_CLIENTS = [
     # MRF_Tyres is also excluded — it's on a monthly-rental arrangement,
     # which this tool no longer models (investment is one-time-total only).
     "JK_Tyres", "GSP", "BKT", "HIKAL", "Rallis",
-    "SRF", "Marico_Jalgaon", "Apollo", "Alkem", "ipca", "Amneal_Matoda",
+    "SRF", "Marico_Jalgaon", "Alkem", "ipca", "Amneal_Matoda",
     "Amneal_Palli", "CEAT_Bhandup", "Sudarshan", "Amneal_Rajoda", "USV_Daman", "CEAT_Ambernath",
 ]
 MONTHS = [datetime.date(y, m, 1).strftime("%B %Y") for y in (2026, 2027) for m in range(1, 13)]
