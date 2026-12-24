@@ -88,12 +88,14 @@ FONT_NAME = 'Arial'
 BLUE = Font(name=FONT_NAME, color='0000FF')
 BLACK = Font(name=FONT_NAME, color='000000')
 GREEN = Font(name=FONT_NAME, color='008000')
-HDR_FILL = PatternFill('solid', fgColor='1F4E78')
+CHARCOAL_HEX = '2C3830'
+TERRACOTTA_HEX = 'B8714A'
+HDR_FILL = PatternFill('solid', fgColor='2C3830')
 HDR_FONT = Font(name=FONT_NAME, bold=True, color='FFFFFF')
-TITLE_FONT = Font(name=FONT_NAME, bold=True, size=14, color='1F4E78')
+TITLE_FONT = Font(name=FONT_NAME, bold=True, size=14, color='2C3830')
 SUB_FONT = Font(name=FONT_NAME, italic=True, size=10, color='595959')
 SECTION_FONT = Font(name=FONT_NAME, bold=True, size=12, color='FFFFFF')
-SECTION_FILL = PatternFill('solid', fgColor='2E75B6')
+SECTION_FILL = PatternFill('solid', fgColor='B8714A')
 thin = Side(style='thin', color='BFBFBF')
 BORDER = Border(left=thin, right=thin, top=thin, bottom=thin)
 
@@ -220,7 +222,7 @@ def style_header(ws, row, ncols, start_col=1):
         cell.border = BORDER
 
 
-def add_table(ws, name, ref, style='TableStyleMedium2'):
+def add_table(ws, name, ref, style='TableStyleLight1'):
     tab = Table(displayName=name, ref=ref)
     tab.tableStyleInfo = TableStyleInfo(name=style, showRowStripes=True, showFirstColumn=False)
     ws.add_table(tab)
@@ -508,8 +510,32 @@ def build_report(client_name, csv_path, out_path, assumptions=None, filter_year_
         row = i + 2
         ta.cell(row=row, column=13, value=f'=RANK(G{row},$G$2:$G${ta_last})+COUNTIF($G$2:G{row},G{row})-1')
 
-    add_table(ta, 'tbl_TrapAnalysis', f'A1:M{ta_last}')
-    set_widths(ta, [34, 12, 12, 12, 14, 16, 15, 15, 18, 18, 18, 16, 14])
+    for c_idx, h in zip((14, 15, 16), ('Steam_Lost_Tons', 'Est_Cost_Rs', 'Recommended_Action')):
+        ta.cell(row=1, column=c_idx, value=h)
+    style_header(ta, 1, 3, start_col=14)
+    for i in range(len(trap_ids)):
+        row = i + 2
+        c14 = ta.cell(row=row, column=14, value=(
+            f'=SUMIFS({AD}[Duration_Hours],{AD}[Trap_ID],$A{row},{AD}[Fault_Severity],"Partial")*Assumptions_Flags!$C${PARTIAL_RATE_ROW}'
+            f'+SUMIFS({AD}[Duration_Hours],{AD}[Trap_ID],$A{row},{AD}[Fault_Severity],"Full")*Assumptions_Flags!$C${FULL_RATE_ROW}'))
+        c14.number_format = '0.000'
+        c15 = ta.cell(row=row, column=15, value=f'=N{row}*Assumptions_Flags!$C${COST_ROW}'); c15.number_format = '#,##0'
+        ta.cell(row=row, column=16, value=(
+            f'=IF(AND(C{row}>0,D{row}>0),"Inspect & replace trap",IF(D{row}>0,"Clear blockage / check strainer",'
+            f'IF(G{row}>=100,"Priority: repair this week",IF(G{row}>=40,"Schedule repair within 2 weeks",'
+            f'IF(G{row}>10,"Plan at next shutdown","No action - monitor")))))'))
+
+    from openpyxl.formatting.rule import CellIsRule
+    _prio_rng = f'L2:L{ta_last}'
+    for txt, fill_hex, font_hex in (('Critical', 'F8E3E3', 'B02A2A'), ('High', 'FBE5D3', 'B8714A'),
+                                    ('Medium', 'FBF0D9', '9A6B12'), ('Healthy', 'E3F1E8', '2F6B47'),
+                                    ('Low - Block Only', 'E8EEF4', '546B5E')):
+        ta.conditional_formatting.add(_prio_rng, CellIsRule(
+            operator='equal', formula=[f'"{txt}"'],
+            fill=PatternFill('solid', bgColor=fill_hex, fgColor=fill_hex), font=Font(bold=True, color=font_hex)))
+
+    add_table(ta, 'tbl_TrapAnalysis', f'A1:P{ta_last}')
+    set_widths(ta, [58, 12, 12, 12, 14, 16, 15, 15, 18, 18, 18, 16, 14, 16, 14, 32])
     ta.freeze_panes = 'A2'
     TA = 'tbl_TrapAnalysis'
 
@@ -641,20 +667,23 @@ def build_report(client_name, csv_path, out_path, assumptions=None, filter_year_
     dt.freeze_panes = 'A2'
 
     # ---------------- Management_View ----------------
+    # Customer-facing front sheet, laid out like the PPT: headline banner,
+    # key takeaways, KPI table, ranked trap table (with cost), loss scenarios,
+    # then a 2x2 grid of charts.
     mv = wb.create_sheet('Management_View')
-    set_widths(mv, [30, 16, 3, 30, 16, 3, 22, 16, 16])
+    # A label | B value | C gap | D code | E description | F hrs | G cost | H gap | I label | J value
+    set_widths(mv, [30, 16, 3, 10, 46, 12, 18, 3, 24, 18])
+    LAST_COL = 10
     mv['A1'] = f'{client_name.replace("_", " ")} - SteamGuard Monthly Overview'
-    mv['A1'].font = TITLE_FONT
-    mv.merge_cells('A1:I1')
-    mv['A2'] = 'Monthly monitoring summary — charts below show where leaks are concentrated and their cost impact.'
+    mv['A1'].font = Font(name=FONT_NAME, bold=True, size=18, color=CHARCOAL_HEX)
+    mv.merge_cells(start_row=1, start_column=1, end_row=1, end_column=LAST_COL)
+    mv.row_dimensions[1].height = 28
+    mv['A2'] = 'Monthly monitoring summary - where leaks are concentrated, what they cost, and what to fix first.'
     mv['A2'].font = SUB_FONT
-    mv.merge_cells('A2:I2')
+    mv.merge_cells(start_row=2, start_column=1, end_row=2, end_column=LAST_COL)
 
-    # ---- Bottom-line callout: puts the cost-savings numbers Sir wants
-    # front-and-center, ahead of the detailed KPI table below, instead of
-    # them being buried in a list of ~11 metrics. ----
     banner_formula = (
-        '="💰 BOTTOM LINE:   Annual steam value at risk ₹"&TEXT(KPI_Data!B'
+        '="BOTTOM LINE:   Annual steam value at risk ₹"&TEXT(KPI_Data!B'
         + str(KPI_ROWS['annual_steam_value']) + ',"#,##0")'
         + '&"   |   Avoidable loss (30-day) ₹"&TEXT(KPI_Data!B' + str(KPI_ROWS['avoidable_loss']) + ',"#,##0")'
     )
@@ -663,23 +692,80 @@ def build_report(client_name, csv_path, out_path, assumptions=None, filter_year_
     else:
         banner_formula += '&"   |   ROI "&TEXT(KPI_Data!B' + str(KPI_ROWS['roi']) + ',"0.0")&"x"'
     mv['A3'] = banner_formula
-    mv['A3'].font = Font(name=FONT_NAME, bold=True, size=13, color='B8714A')
-    mv.merge_cells('A3:I3')
-    mv.row_dimensions[3].height = 26
+    mv['A3'].font = Font(name=FONT_NAME, bold=True, size=12, color='FFFFFF')
+    mv['A3'].fill = PatternFill('solid', fgColor=TERRACOTTA_HEX)
+    mv['A3'].alignment = Alignment(vertical='center', indent=1)
+    mv.merge_cells(start_row=3, start_column=1, end_row=3, end_column=LAST_COL)
+    mv.row_dimensions[3].height = 30
 
-    mv['A4'] = 'KEY METRICS'
-    mv['A4'].font = SECTION_FONT
-    mv['A4'].fill = SECTION_FILL
-    for c in range(1, 3):
-        mv.cell(row=4, column=c).fill = SECTION_FILL
+    def _section(row, col_from, col_to, text, height=20):
+        c = mv.cell(row=row, column=col_from, value=text)
+        c.font = SECTION_FONT
+        for cc in range(col_from, col_to + 1):
+            mv.cell(row=row, column=cc).fill = SECTION_FILL
+        if height:
+            mv.row_dimensions[row].height = height
 
+    # ---- Key takeaways (plain text, computed in Python from the same data) ----
+    _full_rate_py = 0.24725 * (a_pressure + 1) * (a_orifice ** 2) * a_full_sev / 1000
+    _partial_rate_py = _full_rate_py * a_partial_sev
+    _leak_h_by_trap = {}
+    for rec in records:
+        if rec['category'] == 'Leak':
+            _leak_h_by_trap[rec['trap_id']] = _leak_h_by_trap.get(rec['trap_id'], 0.0) + rec['duration_hours']
+    _leak_ranked = sorted(((h, t) for t, h in _leak_h_by_trap.items() if h >= 0.05), reverse=True)
+    _total_leak_h = sum(h for h, _ in _leak_ranked)
+    _healthy_py = max(0, traps_monitored_default - len(trap_ids))
+    # Takeaways are LIVE formulas (not typed-in text), so editing anything on
+    # Assumptions_Flags (cost per ton, pressure, orifice, traps monitored...)
+    # updates these sentences along with every other number in the workbook.
+    _kd = lambda key: f'KPI_Data!$B${KPI_ROWS[key]}'
+    _r1 = lambda col: f'INDEX({TA}[{col}],MATCH(1,{TA}[Leak_Hours_Rank],0))'
+    takeaways = []
+    if _leak_ranked and _total_leak_h > 0:
+        _tid1 = _r1('Trap_ID')
+        takeaways.append(
+            f'="▪  Biggest contributor: trap "&IFERROR(LEFT({_tid1},FIND("/",{_tid1})-1),{_tid1})'
+            f'&" - "&TEXT({_r1("Total_Leak_Hours")},"#,##0")&" leak hours ("'
+            f'&TEXT({_r1("Total_Leak_Hours")}/{_kd("leak_hours")},"0%")&" of the month\'s total), costing ₹"'
+            f'&TEXT({_r1("Est_Cost_Rs")},"#,##0")&" this month."')
+        if len(_leak_ranked) >= 3:
+            _top3 = f'SUMIFS({TA}[Est_Cost_Rs],{TA}[Leak_Hours_Rank],"<=3")'
+            _tot = f'({_kd("steam_lost")}*{_kd("steam_cost")})'
+            takeaways.append(
+                f'="▪  Just 3 traps account for "&TEXT(IFERROR({_top3}/{_tot},0),"0%")'
+                f'&" of the steam-loss cost (₹"&TEXT({_top3},"#,##0")&" of ₹"&TEXT({_tot},"#,##0")'
+                f'&") - fixing them recovers most of the loss."')
+    elif any(rec['category'] == 'Block' for rec in records):
+        takeaways.append('▪  Only blockage events this month - no steam-loss cost, but the blocked traps need clearing.')
+    if traps_monitored_default:
+        takeaways.append(
+            f'="▪  "&{_kd("healthy_traps")}&" of "&{_kd("traps_monitored")}&" traps ("'
+            f'&TEXT({_kd("healthy_traps")}/{_kd("traps_monitored")},"0%")&") ran clean all month."')
+    if not takeaways:
+        takeaways.append('▪  No significant events this month.')
+
+    _section(5, 1, LAST_COL, 'KEY TAKEAWAYS')
+    for i, tk in enumerate(takeaways[:3]):
+        rr = 6 + i
+        c = mv.cell(row=rr, column=1, value=tk)
+        c.font = Font(name=FONT_NAME, size=11, color=CHARCOAL_HEX)
+        c.alignment = Alignment(vertical='center', indent=1)
+        mv.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=LAST_COL)
+        mv.row_dimensions[rr].height = 21
+        for cc in range(1, LAST_COL + 1):
+            mv.cell(row=rr, column=cc).fill = PatternFill('solid', fgColor='F6E9E0')
+
+    # ---- Row 10: section headers; rows 11+: tables ----
+    SEC = 10
+    _section(SEC, 1, 2, 'KEY METRICS')
     kpi_display = [
         ('Traps Monitored', 'traps_monitored', '0'),
         ('Traps Flagged', 'traps_flagged', '0'),
         ('Healthy Traps', 'healthy_traps', '0'),
-        ('Total Events', 'total_events', '0'),
-        ('Leak Events', 'leak_events', '0'),
-        ('Block Events', 'block_events', '0'),
+        ('Total Events', 'total_events', '#,##0'),
+        ('Leak Events', 'leak_events', '#,##0'),
+        ('Block Events', 'block_events', '#,##0'),
         ('Steam Lost (Tons, this month)', 'steam_lost', '0.00'),
         ('Annual Steam Value (Rs run-rate)', 'annual_steam_value', '#,##0'),
         (f'Investment ({"one-time" if a_investment_type == "one_time" else "Rs/month"})', 'investment', '#,##0'),
@@ -687,178 +773,162 @@ def build_report(client_name, csv_path, out_path, assumptions=None, filter_year_
         ('Est. Payback Period (months)', 'roi', '0.0" months"') if a_investment_type == 'one_time'
         else ('ROI (x)', 'roi', '0.0"x"'),
     ]
-    r = 5
+    r = SEC + 1
     for label, key, fmt in kpi_display:
-        mv.cell(row=r, column=1, value=label)
+        mv.cell(row=r, column=1, value=label).font = Font(name=FONT_NAME, size=10, color=CHARCOAL_HEX)
         c2 = mv.cell(row=r, column=2, value=f'=KPI_Data!B{KPI_ROWS[key]}')
         c2.number_format = fmt
-        c2.font = Font(name=FONT_NAME, bold=True, size=12, color='1F4E78')
+        c2.font = Font(name=FONT_NAME, bold=True, size=11, color=TERRACOTTA_HEX)
+        c2.alignment = Alignment(horizontal='right')
         for c in range(1, 3):
             mv.cell(row=r, column=c).border = BORDER
+            if (r - SEC) % 2 == 0:
+                mv.cell(row=r, column=c).fill = PatternFill('solid', fgColor='F4FAF6')
         r += 1
 
-    n_top = min(10, len(trap_ids))
-    mv['D4'] = f'TOP {n_top} TRAPS BY LEAK HOURS'
-    mv['D4'].font = SECTION_FONT
-    mv['D4'].fill = SECTION_FILL
-    for c in range(4, 6):
-        mv.cell(row=4, column=c).fill = SECTION_FILL
-    mv.cell(row=5, column=4, value='Trap_ID')
-    mv.cell(row=5, column=5, value='Leak_Hours')
-    style_header(mv, 5, 2, start_col=4)
+    # ---- Top traps (only traps that actually logged leak time) ----
+    n_leak_traps = len(_leak_ranked)
+    n_top = max(1, min(10, n_leak_traps))
+    _section(SEC, 4, 7, f'TOP {n_top} TRAPS BY LEAK HOURS')
+    for col, h in zip((4, 5, 6, 7), ('Code', 'Trap location', 'Leak hrs', 'Cost / month (Rs)')):
+        mv.cell(row=SEC + 1, column=col, value=h)
+    style_header(mv, SEC + 1, 4, start_col=4)
+    mv.row_dimensions[SEC + 1].height = 20
     for i in range(n_top):
-        row = 6 + i
+        row = SEC + 2 + i
         k = i + 1
-        mv.cell(row=row, column=4, value=f'=INDEX({TA}[Trap_ID],MATCH({k},{TA}[Leak_Hours_Rank],0))')
-        c5 = mv.cell(row=row, column=5, value=f'=INDEX({TA}[Total_Leak_Hours],MATCH({k},{TA}[Leak_Hours_Rank],0))')
-        c5.number_format = '0.0'
-        for c in range(4, 6):
+        tid = f'INDEX({TA}[Trap_ID],MATCH({k},{TA}[Leak_Hours_Rank],0))'
+        mv.cell(row=row, column=4, value=f'=IFERROR(LEFT({tid},FIND("/",{tid})-1),{tid})').font = Font(name=FONT_NAME, bold=True, size=10)
+        mv.cell(row=row, column=5, value=f'=IFERROR(TRIM(MID({tid},FIND("/",{tid})+1,200)),{tid})').font = Font(name=FONT_NAME, size=10)
+        c6 = mv.cell(row=row, column=6, value=f'=INDEX({TA}[Total_Leak_Hours],MATCH({k},{TA}[Leak_Hours_Rank],0))')
+        c6.number_format = '0.0'
+        c7 = mv.cell(row=row, column=7, value=f'=INDEX({TA}[Est_Cost_Rs],MATCH({k},{TA}[Leak_Hours_Rank],0))')
+        c7.number_format = '#,##0'
+        c7.font = Font(name=FONT_NAME, bold=True, size=10, color=TERRACOTTA_HEX)
+        for c in range(4, 8):
             mv.cell(row=row, column=c).border = BORDER
-    for c in range(4, 6):
-        mv.cell(row=5, column=c).border = BORDER
+            if k % 2 == 0:
+                mv.cell(row=row, column=c).fill = PatternFill('solid', fgColor='F4FAF6')
+    for c in range(4, 8):
+        mv.cell(row=SEC + 1, column=c).border = BORDER
 
-    mv['G4'] = 'EVENT MIX'
-    mv['G4'].font = SECTION_FONT
-    mv['G4'].fill = SECTION_FILL
-    for c in range(7, 9):
-        mv.cell(row=4, column=c).fill = SECTION_FILL
-    mv['G5'] = 'Category'
-    mv['H5'] = 'Events'
-    style_header(mv, 5, 2, start_col=7)
-    mv['G6'] = 'Leak Events'
-    mv['H6'] = f'=KPI_Data!B{KPI_ROWS["leak_events"]}'
-    mv['G7'] = 'Block Events'
-    mv['H7'] = f'=KPI_Data!B{KPI_ROWS["block_events"]}'
-    for rr in (6, 7):
-        for c in range(7, 9):
+    # ---- Loss if undetected ----
+    _section(SEC, 9, 10, 'LOSS IF LEAKS RUN UNDETECTED')
+    mv.cell(row=SEC + 1, column=9, value='Check interval (days)')
+    mv.cell(row=SEC + 1, column=10, value='Potential loss (Rs)')
+    style_header(mv, SEC + 1, 2, start_col=9)
+    for i, d in enumerate([7, 15, 30, 90]):
+        row = SEC + 2 + i
+        mv.cell(row=row, column=9, value=f"='Loss_Projection'!A{i+2}").alignment = Alignment(horizontal='center')
+        c10 = mv.cell(row=row, column=10, value=f"='Loss_Projection'!D{i+2}")
+        c10.number_format = '#,##0'
+        for c in range(9, 11):
+            mv.cell(row=row, column=c).border = BORDER
+
+    # ---- Trap health (replaces the near-always-100%-leak pie) ----
+    HEALTH = SEC + 8
+    _section(HEALTH, 9, 10, 'TRAP HEALTH', height=None)
+    mv.cell(row=HEALTH + 1, column=9, value='Status')
+    mv.cell(row=HEALTH + 1, column=10, value='Traps')
+    style_header(mv, HEALTH + 1, 2, start_col=9)
+    mv.cell(row=HEALTH + 2, column=9, value='Healthy')
+    mv.cell(row=HEALTH + 2, column=10, value=f'=KPI_Data!B{KPI_ROWS["healthy_traps"]}')
+    mv.cell(row=HEALTH + 3, column=9, value='Flagged')
+    mv.cell(row=HEALTH + 3, column=10, value=f'=KPI_Data!B{KPI_ROWS["traps_flagged"]}')
+    for rr in (HEALTH + 2, HEALTH + 3):
+        for c in range(9, 11):
             mv.cell(row=rr, column=c).border = BORDER
 
-    mv['G9'] = 'LOSS IF LEAKS RUN UNDETECTED'
-    mv['G9'].font = SECTION_FONT
-    mv['G9'].fill = SECTION_FILL
-    for c in range(7, 9):
-        mv.cell(row=9, column=c).fill = SECTION_FILL
-    mv['G10'] = 'Check Interval (days)'
-    mv['H10'] = 'Potential Loss (Rs)'
-    style_header(mv, 10, 2, start_col=7)
-    for i, d in enumerate([7, 15, 30, 90]):
-        row = 11 + i
-        mv.cell(row=row, column=7, value=f"='Loss_Projection'!A{i+2}")
-        c8 = mv.cell(row=row, column=8, value=f"='Loss_Projection'!D{i+2}")
-        c8.number_format = '#,##0'
-        for c in range(7, 9):
-            mv.cell(row=row, column=c).border = BORDER
-
+    # ---- Charts: 2 x 2 grid ----
+    CH1 = SEC + len(kpi_display) + 3        # first chart row
+    CH2 = CH1 + 20                          # second chart row
     bar1 = BarChart()
-    bar1.type = 'col'
+    bar1.type = 'bar'
     bar1.style = 10
     bar1.title = f'Top {n_top} Traps by Leak Hours'
-    bar1.y_axis.title = 'Leak Hours'
-    bar1.x_axis.title = 'Trap'
-    data = Reference(mv, min_col=5, min_row=5, max_row=5 + n_top)
-    cats = Reference(mv, min_col=4, min_row=6, max_row=5 + n_top)
-    bar1.add_data(data, titles_from_data=True)
-    bar1.set_categories(cats)
-    bar1.height = 9
-    bar1.width = 16
+    bar1.add_data(Reference(mv, min_col=6, min_row=SEC + 1, max_row=SEC + 1 + n_top), titles_from_data=True)
+    bar1.set_categories(Reference(mv, min_col=4, min_row=SEC + 2, max_row=SEC + 1 + n_top))
+    bar1.height = 9.2
+    bar1.width = 18.5
     bar1.legend = None
-    bar1.gapWidth = 40
-    s1 = bar1.series[0]
-    s1.graphicalProperties.solidFill = CHART_BLUE
-    s1.graphicalProperties.line.noFill = True
-    s1.dLbls = DataLabelList(showVal=True, showCatName=False, showSerName=False,
+    bar1.gapWidth = 45
+    bar1.x_axis.scaling.orientation = 'maxMin'     # biggest trap on top
+    bs = bar1.series[0]
+    bs.graphicalProperties.solidFill = TERRACOTTA_HEX
+    bs.graphicalProperties.line.noFill = True
+    bs.dLbls = DataLabelList(showVal=True, showCatName=False, showSerName=False,
                               showLegendKey=False, showPercent=False, numFmt='0.0', dLblPos='outEnd')
     bar1.y_axis.majorGridlines = None
     bar1.x_axis.delete = False
     bar1.y_axis.delete = False
-    mv.add_chart(bar1, 'A18')
-
-    pie1 = PieChart()
-    pie1.style = 10
-    pie1.title = 'Leak vs Block Events'
-    pdata = Reference(mv, min_col=8, min_row=5, max_row=7)
-    pcats = Reference(mv, min_col=7, min_row=6, max_row=7)
-    pie1.add_data(pdata, titles_from_data=True)
-    pie1.set_categories(pcats)
-    pie1.height = 9
-    pie1.width = 13
-    s2 = pie1.series[0]
-    s2.dLbls = DataLabelList(showVal=True, showPercent=True, showCatName=False,
-                              showSerName=False, showLegendKey=False)
-    leak_pt = DataPoint(idx=0)
-    leak_pt.graphicalProperties.solidFill = CHART_BLUE
-    block_pt = DataPoint(idx=1)
-    block_pt.graphicalProperties.solidFill = CHART_ACCENT_RED
-    s2.data_points = [leak_pt, block_pt]
-    # Stacked one below another (not side-by-side) with a wide, fixed row
-    # gap between each — anchoring them side-by-side at nearby columns
-    # previously made them overlap, since a chart this wide (16-18cm) spans
-    # far more columns than its anchor cell alone suggests.
-    mv.add_chart(pie1, 'A39')
+    mv.add_chart(bar1, f'A{CH1}')
 
     bar2 = BarChart()
     bar2.type = 'col'
     bar2.style = 10
     bar2.title = 'Potential Loss if Undetected (Rs)'
-    bar2.y_axis.title = 'Rs'
-    bar2.x_axis.title = 'Days Undetected'
-    bdata = Reference(mv, min_col=8, min_row=10, max_row=14)
-    bcats = Reference(mv, min_col=7, min_row=11, max_row=14)
-    bar2.add_data(bdata, titles_from_data=True)
-    bar2.set_categories(bcats)
-    bar2.height = 9
-    bar2.width = 16
+    bar2.add_data(Reference(mv, min_col=10, min_row=SEC + 1, max_row=SEC + 5), titles_from_data=True)
+    bar2.set_categories(Reference(mv, min_col=9, min_row=SEC + 2, max_row=SEC + 5))
+    bar2.x_axis.title = 'Days undetected'
+    bar2.height = 9.2
+    bar2.width = 14
     bar2.legend = None
-    bar2.gapWidth = 40
+    bar2.gapWidth = 45
     s3 = bar2.series[0]
     s3.dLbls = DataLabelList(showVal=True, showCatName=False, showSerName=False,
                               showLegendKey=False, showPercent=False, numFmt='#,##0', dLblPos='outEnd')
-    # Escalating colors — light blue for the shortest blind-spot window,
-    # deepening to the warm accent red for the longest (90-day) one, so the
-    # growing risk reads visually, not just numerically.
-    escalation_colors = [CHART_LIGHT_BLUE, CHART_MID_BLUE, CHART_BLUE, CHART_ACCENT_RED]
-    points = []
-    for i, color in enumerate(escalation_colors):
+    pts = []
+    for i, color in enumerate(['D2E8D8', '9CC2A8', 'E0A986', TERRACOTTA_HEX]):
         dp = DataPoint(idx=i)
         dp.graphicalProperties.solidFill = color
-        points.append(dp)
-    s3.data_points = points
+        pts.append(dp)
+    s3.data_points = pts
     bar2.y_axis.majorGridlines = None
     bar2.x_axis.delete = False
     bar2.y_axis.delete = False
-    mv.add_chart(bar2, 'A60')
+    mv.add_chart(bar2, f'F{CH1}')
 
-    # ---------------- Daily Trend chart (new) ----------------
-    # Leak hours logged per day across the month — makes it visually obvious
-    # whether leaks are a steady background problem or concentrated in a few
-    # bad days, which the KPI table alone doesn't show.
     line1 = LineChart()
     line1.style = 12
     line1.title = 'Leak Hours Logged Per Day'
-    line1.y_axis.title = 'Leak Hours'
-    line1.x_axis.title = 'Date'
-    ldata = Reference(dt, min_col=6, min_row=1, max_row=dt_last)
-    lcats = Reference(dt, min_col=1, min_row=2, max_row=dt_last)
-    line1.add_data(ldata, titles_from_data=True)
-    line1.set_categories(lcats)
-    line1.height = 9
-    line1.width = 16
+    line1.y_axis.title = 'Leak hours'
+    line1.add_data(Reference(dt, min_col=6, min_row=1, max_row=dt_last), titles_from_data=True)
+    line1.set_categories(Reference(dt, min_col=1, min_row=2, max_row=dt_last))
+    line1.height = 9.2
+    line1.width = 18.5
     line1.legend = None
     ls = line1.series[0]
-    ls.graphicalProperties.line.solidFill = CHART_NAVY
-    ls.graphicalProperties.line.width = 20000  # EMUs, ~1.6pt
+    ls.graphicalProperties.line.solidFill = CHARCOAL_HEX
+    ls.graphicalProperties.line.width = 22000
     ls.smooth = False
+    line1.x_axis.number_format = 'dd-mmm'
+    line1.x_axis.tickLblSkip = 3
     line1.y_axis.majorGridlines = None
     line1.x_axis.delete = False
     line1.y_axis.delete = False
-    mv.add_chart(line1, 'A81')
+    mv.add_chart(line1, f'A{CH2}')
+
+    pie1 = PieChart()
+    pie1.style = 10
+    pie1.title = 'Healthy vs Flagged Traps'
+    pie1.add_data(Reference(mv, min_col=10, min_row=HEALTH + 1, max_row=HEALTH + 3), titles_from_data=True)
+    pie1.set_categories(Reference(mv, min_col=9, min_row=HEALTH + 2, max_row=HEALTH + 3))
+    pie1.height = 9.2
+    pie1.width = 14
+    ps = pie1.series[0]
+    ps.dLbls = DataLabelList(showVal=True, showPercent=False, showCatName=False,
+                              showSerName=False, showLegendKey=False)
+    hp = DataPoint(idx=0); hp.graphicalProperties.solidFill = '5E9C76'
+    fp = DataPoint(idx=1); fp.graphicalProperties.solidFill = TERRACOTTA_HEX
+    ps.data_points = [hp, fp]
+    mv.add_chart(pie1, f'F{CH2}')
 
     mv.sheet_view.showGridLines = False
     # Landscape + fit-to-width so printing/PDF-exporting this sheet doesn't
     # split the tables and charts across multiple pages.
     mv.page_setup.orientation = 'landscape'
     mv.page_setup.fitToWidth = 1
-    mv.page_setup.fitToHeight = 0
+    mv.page_setup.fitToHeight = 1
     mv.sheet_properties.pageSetUpPr.fitToPage = True
     # Terracotta tab color so the primary/first sheet stands out at a glance
     # (matches the PPT's accent color).
